@@ -5,947 +5,767 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>信号機 vs ラウンドアバウト</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-
-  body {
-    background: #000;
-    width: 390px;
-    height: 844px;
-    overflow: hidden;
-    font-family: 'Arial Black', sans-serif;
-    color: #fff;
-    position: relative;
-  }
-
-  /* ===== HIGHLIGHT INTRO (0-3s) ===== */
-  #highlight {
-    position: absolute;
-    inset: 0;
-    background: #000;
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 20px;
-  }
-  #highlight .hl-label {
-    font-size: 18px;
-    color: #aaa;
-    letter-spacing: 4px;
-    text-transform: uppercase;
-  }
-  #highlight .hl-title {
-    font-size: 36px;
-    font-weight: 900;
-    text-align: center;
-    line-height: 1.2;
-  }
-  #highlight .hl-vs {
-    font-size: 56px;
-    font-weight: 900;
-    color: #ff4444;
-    filter: drop-shadow(0 0 12px #ff4444);
-  }
-  #highlight .hl-question {
-    font-size: 22px;
-    color: #ffdd00;
-    filter: drop-shadow(0 0 8px #ffdd00);
-    text-align: center;
-    animation: pulse 0.8s ease-in-out infinite alternate;
-  }
-  #highlight .hl-hint {
-    font-size: 15px;
-    color: #888;
-  }
-  @keyframes pulse {
-    from { opacity: 0.7; }
-    to { opacity: 1; }
-  }
-
-  /* ===== MAIN LAYOUT ===== */
-  #main {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    transition: opacity 0.5s;
-  }
-  #main.visible { opacity: 1; }
-
-  /* Header HUD */
-  #hud-header {
-    height: 80px;
-    background: #0a0a0a;
-    border-bottom: 1px solid #222;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: 4px;
-  }
-  #hud-header .title {
-    font-size: 14px;
-    letter-spacing: 3px;
-    color: #666;
-    text-transform: uppercase;
-  }
-  #traffic-level-label {
-    font-size: 20px;
-    font-weight: 900;
-    color: #ffdd00;
-    filter: drop-shadow(0 0 8px #ffdd00);
-    letter-spacing: 2px;
-  }
-
-  /* Split panel */
-  #panels {
-    display: flex;
-    height: 664px;
-  }
-  .panel {
-    flex: 1;
-    position: relative;
-    overflow: hidden;
-  }
-  #panel-signal {
-    border-right: 1px solid #333;
-  }
-
-  /* Panel header */
-  .panel-header {
-    height: 48px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13px;
-    font-weight: 900;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    position: relative;
-    z-index: 10;
-  }
-  #panel-signal .panel-header {
-    background: rgba(255, 60, 0, 0.15);
-    color: #ff6633;
-    border-bottom: 1px solid #ff663344;
-    filter: drop-shadow(0 0 4px #ff6633);
-  }
-  #panel-roundabout .panel-header {
-    background: rgba(0, 212, 255, 0.1);
-    color: #00d4ff;
-    border-bottom: 1px solid #00d4ff44;
-    filter: drop-shadow(0 0 4px #00d4ff);
-  }
-
-  /* Canvas */
-  canvas {
-    position: absolute;
-    top: 48px;
-    left: 0;
-  }
-
-  /* Stats HUD per panel */
-  .panel-stats {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 100px;
-    background: rgba(0,0,0,0.85);
-    border-top: 1px solid #222;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    z-index: 10;
-  }
-  .stat-row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    font-size: 12px;
-    color: #888;
-  }
-  .stat-val {
-    font-size: 22px;
-    font-weight: 900;
-  }
-  #signal-queue-val { color: #ff6633; filter: drop-shadow(0 0 4px #ff6633); }
-  #signal-pass-val  { color: #aaa; }
-  #round-queue-val  { color: #00d4ff; filter: drop-shadow(0 0 4px #00d4ff); }
-  #round-pass-val   { color: #aaa; }
-
-  /* Bottom HUD */
-  #hud-bottom {
-    height: 100px;
-    background: #050505;
-    border-top: 1px solid #222;
-    display: flex;
-    align-items: center;
-    justify-content: space-around;
-    padding: 0 8px;
-  }
-  .hud-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-  }
-  .hud-label { font-size: 10px; color: #555; letter-spacing: 1px; text-transform: uppercase; }
-  .hud-val   { font-size: 28px; font-weight: 900; }
-  #elapsed-val { color: #ffdd00; filter: drop-shadow(0 0 4px #ffdd00); }
-  #cars-val    { color: #fff; }
-  #speed-val   { color: #00ff88; filter: drop-shadow(0 0 4px #00ff88); cursor: pointer; }
-  #speed-val:hover { filter: drop-shadow(0 0 8px #00ff88); }
-
-  /* GRIDLOCK overlay */
-  .gridlock-overlay {
-    position: absolute;
-    inset: 0;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: 8px;
-    z-index: 50;
-    pointer-events: none;
-  }
-  .gridlock-overlay.active {
-    display: flex;
-    animation: gridlock-flash 0.3s ease-in-out infinite alternate;
-  }
-  @keyframes gridlock-flash {
-    from { background: rgba(255,0,0,0.1); }
-    to   { background: rgba(255,0,0,0.25); }
-  }
-  .gridlock-text {
-    font-size: 28px;
-    font-weight: 900;
-    color: #ff0000;
-    filter: drop-shadow(0 0 12px #ff0000);
-    letter-spacing: 3px;
-    text-shadow: 0 0 20px #ff0000;
-  }
-  .gridlock-sub {
-    font-size: 13px;
-    color: #ff8888;
-  }
-
-  /* WINNER banner */
-  #winner-banner {
-    position: absolute;
-    inset: 0;
-    background: rgba(0,0,0,0.92);
-    z-index: 200;
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 24px;
-  }
-  #winner-banner.active { display: flex; }
-  #winner-title {
-    font-size: 16px;
-    color: #888;
-    letter-spacing: 4px;
-    text-transform: uppercase;
-  }
-  #winner-name {
-    font-size: 40px;
-    font-weight: 900;
-    text-align: center;
-    line-height: 1.1;
-  }
-  #winner-name.signal { color: #ff6633; filter: drop-shadow(0 0 12px #ff6633); }
-  #winner-name.roundabout { color: #00d4ff; filter: drop-shadow(0 0 12px #00d4ff); }
-  #winner-reason {
-    font-size: 16px;
-    color: #ccc;
-    text-align: center;
-    line-height: 1.5;
-  }
-  #winner-cta {
-    margin-top: 12px;
-    font-size: 18px;
-    color: #ffdd00;
-    filter: drop-shadow(0 0 8px #ffdd00);
-    text-align: center;
-    font-weight: 900;
-    animation: pulse 0.8s ease-in-out infinite alternate;
-  }
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#000; width:390px; height:844px;
+  overflow:hidden; font-family:'Arial Black',sans-serif;
+  color:#fff; position:relative;
+}
+#highlight {
+  position:absolute; inset:0; background:#000;
+  z-index:100; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:18px;
+}
+.hl-label { font-size:16px; color:#888; letter-spacing:4px; text-transform:uppercase; }
+.hl-title { font-size:32px; font-weight:900; text-align:center; line-height:1.2; }
+.hl-vs { font-size:52px; font-weight:900; color:#ff4444; filter:drop-shadow(0 0 12px #ff4444); }
+.hl-q { font-size:22px; color:#ffdd00; filter:drop-shadow(0 0 8px #ffdd00); text-align:center; animation:pulse .8s ease-in-out infinite alternate; }
+@keyframes pulse { from{opacity:.7} to{opacity:1} }
+#main { position:absolute; inset:0; opacity:0; transition:opacity .5s; }
+#main.visible { opacity:1; }
+#hud-top {
+  height:72px; background:#0a0a0a; border-bottom:1px solid #222;
+  display:flex; align-items:center; justify-content:center; flex-direction:column; gap:3px;
+}
+#hud-top .t { font-size:12px; color:#555; letter-spacing:3px; text-transform:uppercase; }
+#lvl { font-size:18px; font-weight:900; color:#ffdd00; filter:drop-shadow(0 0 6px #ffdd00); letter-spacing:2px; }
+#panels { display:flex; height:672px; }
+.panel { flex:1; position:relative; overflow:hidden; }
+#panel-sig { border-right:1px solid #333; }
+.ph {
+  height:40px; display:flex; align-items:center; justify-content:center;
+  font-size:12px; font-weight:900; letter-spacing:2px; text-transform:uppercase; z-index:10; position:relative;
+}
+#panel-sig .ph { background:rgba(255,80,0,.15); color:#ff6633; border-bottom:1px solid #ff663344; filter:drop-shadow(0 0 4px #ff6633); }
+#panel-rnd .ph { background:rgba(0,212,255,.1); color:#00d4ff; border-bottom:1px solid #00d4ff44; filter:drop-shadow(0 0 4px #00d4ff); }
+canvas { position:absolute; top:40px; left:0; }
+.pstats {
+  position:absolute; bottom:0; left:0; right:0; height:90px;
+  background:rgba(0,0,0,.9); border-top:1px solid #222;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; z-index:10;
+}
+.sr { display:flex; gap:6px; align-items:center; font-size:11px; color:#777; }
+.sv { font-size:20px; font-weight:900; }
+#sq { color:#ff6633; filter:drop-shadow(0 0 4px #ff6633); }
+#sp { color:#aaa; }
+#rq { color:#00d4ff; filter:drop-shadow(0 0 4px #00d4ff); }
+#rp { color:#aaa; }
+.glock {
+  position:absolute; inset:0; display:none;
+  align-items:center; justify-content:center; flex-direction:column; gap:6px;
+  z-index:50; pointer-events:none;
+}
+.glock.on { display:flex; animation:gflash .3s ease-in-out infinite alternate; }
+@keyframes gflash { from{background:rgba(255,0,0,.08)} to{background:rgba(255,0,0,.22)} }
+.gt { font-size:26px; font-weight:900; color:#ff0000; filter:drop-shadow(0 0 12px #ff0000); letter-spacing:3px; }
+.gs { font-size:12px; color:#ff8888; }
+#hud-bot {
+  height:100px; background:#050505; border-top:1px solid #222;
+  display:flex; align-items:center; justify-content:space-around; padding:0 8px;
+}
+.hi { display:flex; flex-direction:column; align-items:center; gap:2px; }
+.hl { font-size:10px; color:#555; letter-spacing:1px; text-transform:uppercase; }
+.hv { font-size:26px; font-weight:900; }
+#ev { color:#ffdd00; filter:drop-shadow(0 0 4px #ffdd00); }
+#cv { color:#fff; }
+#xv { color:#00ff88; filter:drop-shadow(0 0 4px #00ff88); cursor:pointer; }
+#xv:hover { filter:drop-shadow(0 0 8px #00ff88); }
+#winner {
+  position:absolute; inset:0; background:rgba(0,0,0,.93);
+  z-index:200; display:none; flex-direction:column;
+  align-items:center; justify-content:center; gap:14px; padding:24px;
+}
+#winner.on { display:flex; }
+#wt { font-size:14px; color:#888; letter-spacing:4px; text-transform:uppercase; }
+#wn { font-size:38px; font-weight:900; text-align:center; line-height:1.1; }
+#wn.sig { color:#ff6633; filter:drop-shadow(0 0 12px #ff6633); }
+#wn.rnd { color:#00d4ff; filter:drop-shadow(0 0 12px #00d4ff); }
+#wr { font-size:15px; color:#ccc; text-align:center; line-height:1.5; }
+#wcta { margin-top:10px; font-size:17px; color:#ffdd00; filter:drop-shadow(0 0 8px #ffdd00); text-align:center; font-weight:900; animation:pulse .8s ease-in-out infinite alternate; }
 </style>
 </head>
 <body>
-
-<!-- INTRO HIGHLIGHT (冒頭3秒) -->
 <div id="highlight">
   <div class="hl-label">交通実験</div>
   <div class="hl-title">信号機 🚦<br>vs<br>ラウンドアバウト 🔄</div>
   <div class="hl-vs">VS</div>
-  <div class="hl-question">どっちが先に<br>渋滞でパンクする？</div>
-  <div class="hl-hint">↓ 予想してコメント！</div>
+  <div class="hl-q">どっちが先に<br>渋滞パンクする？</div>
 </div>
-
-<!-- MAIN SIMULATION -->
 <div id="main">
-
-  <!-- Top HUD -->
-  <div id="hud-header">
-    <div class="title">交通量レベル</div>
-    <div id="traffic-level-label">LEVEL 1 — LIGHT</div>
+  <div id="hud-top">
+    <div class="t">交通量レベル</div>
+    <div id="lvl">LEVEL 1 — LIGHT</div>
   </div>
-
-  <!-- Split panels -->
   <div id="panels">
-
-    <!-- Signal panel -->
-    <div class="panel" id="panel-signal">
-      <div class="panel-header">🚦 信号機</div>
-      <canvas id="canvas-signal" width="194" height="516"></canvas>
-      <div class="gridlock-overlay" id="signal-gridlock">
-        <div class="gridlock-text">GRIDLOCK!</div>
-        <div class="gridlock-sub">渋滞パンク</div>
-      </div>
-      <div class="panel-stats">
-        <div class="stat-row">
-          <span>待機</span>
-          <span class="stat-val" id="signal-queue-val">0</span>
-          <span>台</span>
-        </div>
-        <div class="stat-row">
-          <span>通過</span>
-          <span class="stat-val" id="signal-pass-val">0</span>
-          <span>台</span>
-        </div>
+    <div class="panel" id="panel-sig">
+      <div class="ph">🚦 信号機</div>
+      <canvas id="cs" width="194" height="542"></canvas>
+      <div class="glock" id="sg"><div class="gt">GRIDLOCK!</div><div class="gs">渋滞パンク</div></div>
+      <div class="pstats">
+        <div class="sr"><span>待機</span><span class="sv" id="sq">0</span><span>台</span></div>
+        <div class="sr"><span>通過</span><span class="sv" id="sp">0</span><span>台</span></div>
       </div>
     </div>
-
-    <!-- Roundabout panel -->
-    <div class="panel" id="panel-roundabout">
-      <div class="panel-header">🔄 ラウンドアバウト</div>
-      <canvas id="canvas-round" width="195" height="516"></canvas>
-      <div class="gridlock-overlay" id="round-gridlock">
-        <div class="gridlock-text">GRIDLOCK!</div>
-        <div class="gridlock-sub">渋滞パンク</div>
-      </div>
-      <div class="panel-stats">
-        <div class="stat-row">
-          <span>待機</span>
-          <span class="stat-val" id="round-queue-val">0</span>
-          <span>台</span>
-        </div>
-        <div class="stat-row">
-          <span>通過</span>
-          <span class="stat-val" id="round-pass-val">0</span>
-          <span>台</span>
-        </div>
+    <div class="panel" id="panel-rnd">
+      <div class="ph">🔄 ラウンドアバウト</div>
+      <canvas id="cr" width="195" height="542"></canvas>
+      <div class="glock" id="rg"><div class="gt">GRIDLOCK!</div><div class="gs">渋滞パンク</div></div>
+      <div class="pstats">
+        <div class="sr"><span>待機</span><span class="sv" id="rq">0</span><span>台</span></div>
+        <div class="sr"><span>通過</span><span class="sv" id="rp">0</span><span>台</span></div>
       </div>
     </div>
   </div>
-
-  <!-- Bottom HUD -->
-  <div id="hud-bottom">
-    <div class="hud-item">
-      <span class="hud-label">経過</span>
-      <span class="hud-val" id="elapsed-val">0s</span>
-    </div>
-    <div class="hud-item">
-      <span class="hud-label">総車両</span>
-      <span class="hud-val" id="cars-val">0</span>
-    </div>
-    <div class="hud-item" onclick="cycleSpeed()">
-      <span class="hud-label">スピード</span>
-      <span class="hud-val" id="speed-val">1x</span>
-    </div>
+  <div id="hud-bot">
+    <div class="hi"><span class="hl">経過</span><span class="hv" id="ev">0s</span></div>
+    <div class="hi"><span class="hl">総通過</span><span class="hv" id="cv">0</span></div>
+    <div class="hi" onclick="cycleSpeed()"><span class="hl">スピード</span><span class="hv" id="xv">1x</span></div>
   </div>
-
-  <!-- Winner banner -->
-  <div id="winner-banner">
-    <div id="winner-title">先に渋滞したのは…</div>
-    <div id="winner-name">---</div>
-    <div id="winner-reason">---</div>
-    <div id="winner-cta">あなたの予想は当たった？👇<br>コメントで教えて！</div>
+  <div id="winner">
+    <div id="wt">先に渋滞したのは…</div>
+    <div id="wn">---</div>
+    <div id="wr">---</div>
+    <div id="wcta">あなたの予想は当たった？👇<br>コメントで教えて！</div>
   </div>
 </div>
-
 <script>
-// ======================================
-// SIMULATION ENGINE
-// ======================================
+// ── Constants ──────────────────────────────────────────────
+const CX = 97, CY = 251;       // intersection center
+const LANE = 9;                  // lane half-width from road center
+const SBX = CX + LANE;          // southbound lane x = 106
+const NBX = CX - LANE;          // northbound lane x = 88
+const EBY = CY - LANE;          // eastbound lane y = 242
+const WBY = CY + LANE;          // westbound lane y = 260
+const STOP = 28;                 // stop-line dist from center
+const GRIDLOCK_Q = 26;
+const SPAWN_RATES = [3200,2400,1700,1150,780,500];
+const LEVEL_LABELS = ['LEVEL 1 — LIGHT','LEVEL 2 — MODERATE','LEVEL 3 — BUSY','LEVEL 4 — HEAVY','LEVEL 5 — INTENSE','LEVEL 6 — CRITICAL'];
+const LEVEL_DUR = 8000;
+const INTRO_MS = 3000;
 
-const GRIDLOCK_THRESHOLD = 28; // queue length that triggers gridlock
-const LEVEL_DURATION     = 8000; // ms per level
-const LEVEL_COUNT        = 6;
-const INTRO_DURATION     = 3000;
+// ── Path definitions (left-hand traffic) ──────────────────
+// index 0: spawn (off-canvas)
+// index 1: stop line
+// For right turns: index 2 = wait-in-intersection point
+const M = 16; // off-canvas margin
+const SW = 194, SH = 542, RW = 195, RH = 542;
 
-// Traffic spawn rates per level (ms between spawns per arm)
-const SPAWN_RATES = [3000, 2200, 1600, 1100, 750, 480];
-const LEVEL_LABELS = [
-  'LEVEL 1 — LIGHT',
-  'LEVEL 2 — MODERATE',
-  'LEVEL 3 — BUSY',
-  'LEVEL 4 — HEAVY',
-  'LEVEL 5 — INTENSE',
-  'LEVEL 6 — CRITICAL',
-];
+const PATHS = {
+  N: {
+    straight: [[SBX,-M],[SBX,CY-STOP],[SBX,CY+STOP],[SBX,SH+M]],
+    left:     [[SBX,-M],[SBX,CY-STOP],[SBX,EBY],[CX+LANE+8,EBY],[SW+M,EBY]],
+    right:    [[SBX,-M],[SBX,CY-STOP],[SBX,CY-8],[CX-10,CY+10],[CX-STOP,WBY],[-M,WBY]],
+    stopIdx:1, rightWaitIdx:2,
+    phase:'NS',
+  },
+  S: {
+    straight: [[NBX,SH+M],[NBX,CY+STOP],[NBX,CY-STOP],[NBX,-M]],
+    left:     [[NBX,SH+M],[NBX,CY+STOP],[NBX,WBY],[CX-LANE-8,WBY],[-M,WBY]],
+    right:    [[NBX,SH+M],[NBX,CY+STOP],[NBX,CY+8],[CX+10,CY-10],[CX+STOP,EBY],[SW+M,EBY]],
+    stopIdx:1, rightWaitIdx:2,
+    phase:'NS',
+  },
+  W: {
+    straight: [[-M,EBY],[CX-STOP,EBY],[CX+STOP,EBY],[SW+M,EBY]],
+    left:     [[-M,EBY],[CX-STOP,EBY],[NBX,EBY],[NBX,CY-LANE-8],[NBX,-M]],
+    right:    [[-M,EBY],[CX-STOP,EBY],[CX-8,EBY],[CX+10,CY+8],[SBX,CY+STOP],[SBX,SH+M]],
+    stopIdx:1, rightWaitIdx:2,
+    phase:'EW',
+  },
+  E: {
+    straight: [[SW+M,WBY],[CX+STOP,WBY],[CX-STOP,WBY],[-M,WBY]],
+    left:     [[SW+M,WBY],[CX+STOP,WBY],[SBX,WBY],[SBX,CY+LANE+8],[SBX,SH+M]],
+    right:    [[SW+M,WBY],[CX+STOP,WBY],[CX+8,WBY],[CX-10,CY-8],[NBX,CY-STOP],[NBX,-M]],
+    stopIdx:1, rightWaitIdx:2,
+    phase:'EW',
+  },
+};
 
-// ---- Signal Simulation ----
+// Same paths for roundabout approach roads (different canvas but same geometry)
+const RPATHS = {
+  N: [[SBX,-M],[SBX,CY-55],[SBX,CY-46]],   // approach to ring entry
+  S: [[NBX,RH+M],[NBX,CY+55],[NBX,CY+46]],
+  W: [[-M,EBY],[CX-55,EBY],[CX-46,EBY]],
+  E: [[RW+M,WBY],[CX+55,WBY],[CX+46,WBY]],
+};
+
+// ── Utility ────────────────────────────────────────────────
+function randTurn() {
+  const r = Math.random();
+  return r < 0.5 ? 'straight' : r < 0.78 ? 'left' : 'right';
+}
+
+function carHeading(path, idx) {
+  if (idx >= path.length - 1) return carHeading(path, idx - 1);
+  const dx = path[idx+1][0] - path[idx][0];
+  const dy = path[idx+1][1] - path[idx][1];
+  return Math.atan2(dy, dx);
+}
+
+function drawCar(ctx, x, y, heading, color, waiting) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(heading);
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = waiting ? 7 : 4;
+  ctx.fillRect(-5, -3, 10, 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillRect(1, -2, 3, 4);
+  ctx.restore();
+  ctx.shadowBlur = 0;
+}
+
+// ── Signal Simulation ──────────────────────────────────────
 class SignalSim {
   constructor(canvas) {
     this.ctx = canvas.getContext('2d');
-    this.W = canvas.width;
-    this.H = canvas.height;
+    this.W = canvas.width; this.H = canvas.height;
     this.cars = [];
-    this.queue = [];      // waiting at red
-    this.passed = 0;
-    this.queueLen = 0;
-    this.gridlocked = false;
-
-    // Signal state
-    this.phase = 'NS_GREEN'; // NS_GREEN | NS_YELLOW | EW_GREEN | EW_YELLOW
+    this.passed = 0; this.queueLen = 0; this.gridlocked = false;
+    this.phase = 'NS_GREEN';
     this.phaseTimer = 0;
-    this.PHASE_TIMES = { NS_GREEN: 4000, NS_YELLOW: 800, EW_GREEN: 4000, EW_YELLOW: 800 };
-
-    // Intersection center
-    this.cx = this.W / 2;
-    this.cy = this.H / 2 - 20;
-
-    this.lastSpawn = { N:0, S:0, E:0, W:0 };
+    this.PTIMES = {NS_GREEN:4500, NS_YELLOW:800, EW_GREEN:4500, EW_YELLOW:800};
+    this.lastSpawn = {N:0,S:0,E:0,W:0};
     this.spawnRate = SPAWN_RATES[0];
+    this._id = 0;
   }
 
-  _isGreen(dir) {
-    if (dir === 'N' || dir === 'S') return this.phase === 'NS_GREEN';
-    return this.phase === 'EW_GREEN';
+  isGreen(dir) {
+    const p = PATHS[dir].phase;
+    return (p === 'NS' && this.phase === 'NS_GREEN') ||
+           (p === 'EW' && this.phase === 'EW_GREEN');
   }
 
   spawnCar(dir, now) {
     if (now - this.lastSpawn[dir] < this.spawnRate) return;
     this.lastSpawn[dir] = now;
-    const car = this._makeCar(dir);
-    this.cars.push(car);
+    const turn = randTurn();
+    const path = PATHS[dir][turn];
+    this.cars.push({
+      id: this._id++, dir, turn,
+      path, pathIdx: 0,
+      x: path[0][0], y: path[0][1],
+      state: 'rolling',  // rolling | stopped | right_wait
+      rightTimer: 0,
+      rightDur: 1200 + Math.random() * 2000,
+    });
   }
 
-  _makeCar(dir) {
-    const { cx, cy, W, H } = this;
-    const stopDist = 30; // pixels from center to stop line
-    let x, y, vx, vy, stopX, stopY;
-    const speed = 1.2;
-    if (dir === 'N') { x=cx; y=H-10; vx=0; vy=-speed; stopX=cx; stopY=cy+stopDist; }
-    else if (dir === 'S') { x=cx; y=10;  vx=0; vy= speed; stopX=cx; stopY=cy-stopDist; }
-    else if (dir === 'W') { x=W-10; y=cy; vx=-speed; vy=0; stopX=cx+stopDist; stopY=cy; }
-    else               { x=10;   y=cy; vx= speed; vy=0; stopX=cx-stopDist; stopY=cy; }
-    return { dir, x, y, vx, vy, stopX, stopY, state:'moving', waited:0, exited:false };
+  _carAhead(car) {
+    // Check if a stopped or slow car is within MIN_DIST pixels along our direction
+    const MIN = 14;
+    for (const c of this.cars) {
+      if (c.id === car.id || c.state === 'right_wait') continue;
+      if (c.dir !== car.dir) continue;
+      // Check proximity
+      const dx = c.x - car.x, dy = c.y - car.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist > MIN) continue;
+      // c must be "ahead" in our travel direction
+      const tx = car.path[Math.min(car.pathIdx, car.path.length-1)][0] - car.x;
+      const ty = car.path[Math.min(car.pathIdx, car.path.length-1)][1] - car.y;
+      const dot = dx*tx + dy*ty;
+      if (dot > 0) return true;
+    }
+    return false;
   }
 
-  update(dt, now) {
-    // Phase timer
+  update(dt) {
+    // Advance phase
     this.phaseTimer += dt;
-    const phaseLen = this.PHASE_TIMES[this.phase];
-    if (this.phaseTimer >= phaseLen) {
+    const plen = this.PTIMES[this.phase];
+    if (this.phaseTimer >= plen) {
       this.phaseTimer = 0;
       const order = ['NS_GREEN','NS_YELLOW','EW_GREEN','EW_YELLOW'];
       this.phase = order[(order.indexOf(this.phase)+1) % order.length];
     }
 
-    const queueCars = [];
-    const toRemove = [];
-
+    const done = [];
     for (const car of this.cars) {
-      if (car.exited) { toRemove.push(car); continue; }
+      if (car.state === 'right_wait') {
+        car.rightTimer += dt;
+        if (car.rightTimer >= car.rightDur) {
+          car.state = 'rolling';
+          car.pathIdx++;
+        }
+        continue;
+      }
 
-      if (car.state === 'moving') {
-        // Check if should stop at red
-        const atStop = this._nearStop(car);
-        if (atStop && !this._isGreen(car.dir)) {
-          car.state = 'waiting';
-          car.x = car.stopX;
-          car.y = car.stopY;
+      const tgt = car.path[car.pathIdx];
+      const dx = tgt[0] - car.x, dy = tgt[1] - car.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const pdef = PATHS[car.dir];
+
+      const atStop = car.pathIdx === pdef.stopIdx;
+      const red = !this.isGreen(car.dir);
+
+      if (dist < 2) {
+        // Arrived at waypoint
+        if (atStop && red) {
+          // Hold at stop line
+          car.x = tgt[0]; car.y = tgt[1];
+          car.state = 'stopped';
+        } else if (car.turn === 'right' && car.pathIdx === pdef.rightWaitIdx) {
+          car.x = tgt[0]; car.y = tgt[1];
+          car.state = 'right_wait';
+          car.rightTimer = 0;
         } else {
-          car.x += car.vx * dt * 0.06;
-          car.y += car.vy * dt * 0.06;
-          // Check if passed center zone (exited other side)
-          if (this._hasCrossed(car)) {
-            car.exited = true;
-            this.passed++;
-          }
+          car.state = 'rolling';
+          car.pathIdx++;
+          if (car.pathIdx >= car.path.length) { done.push(car); this.passed++; }
         }
-      } else if (car.state === 'waiting') {
-        if (this._isGreen(car.dir)) {
-          car.state = 'moving';
+      } else {
+        // Move unless blocked
+        if ((atStop && red) || this._carAhead(car)) {
+          car.state = 'stopped';
+        } else {
+          car.state = 'rolling';
+          const spd = 1.3 * dt * 0.06;
+          car.x += (dx/dist) * Math.min(spd, dist);
+          car.y += (dy/dist) * Math.min(spd, dist);
         }
-        queueCars.push(car);
-        car.waited += dt;
+      }
+    }
+    for (const c of done) this.cars.splice(this.cars.indexOf(c),1);
+
+    // Release stopped cars when green comes on
+    for (const car of this.cars) {
+      if (car.state === 'stopped' && this.isGreen(car.dir)) {
+        car.state = 'rolling';
       }
     }
 
-    for (const c of toRemove) this.cars.splice(this.cars.indexOf(c), 1);
-
-    // Stack waiting cars behind stop line
-    const byDir = { N:[], S:[], E:[], W:[] };
-    for (const c of this.cars) if (c.state === 'waiting') byDir[c.dir].push(c);
-    for (const [dir, list] of Object.entries(byDir)) {
-      list.forEach((c, i) => {
-        const gap = 12;
-        if (dir === 'N') c.y = c.stopY + i * gap;
-        else if (dir === 'S') c.y = c.stopY - i * gap;
-        else if (dir === 'W') c.x = c.stopX + i * gap;
-        else c.x = c.stopX - i * gap;
-      });
-    }
-
-    this.queueLen = queueCars.length;
-    this.gridlocked = this.queueLen >= GRIDLOCK_THRESHOLD;
-  }
-
-  _nearStop(car) {
-    const dx = car.x - car.stopX, dy = car.y - car.stopY;
-    const distSq = dx*dx + dy*dy;
-    // Approaching: dot product of velocity and direction to stop
-    const toStopX = car.stopX - car.x, toStopY = car.stopY - car.y;
-    const dot = car.vx * toStopX + car.vy * toStopY;
-    return distSq < 400 && dot > 0;
-  }
-
-  _hasCrossed(car) {
-    const { cx, cy } = this;
-    const margin = 60;
-    if (car.dir === 'N' && car.y < cy - margin) return true;
-    if (car.dir === 'S' && car.y > cy + margin) return true;
-    if (car.dir === 'W' && car.x < cx - margin) return true;
-    if (car.dir === 'E' && car.x > cx + margin) return true;
-    return false;
+    this.queueLen = this.cars.filter(c => c.state === 'stopped').length;
+    this.gridlocked = this.queueLen >= GRIDLOCK_Q;
   }
 
   draw() {
-    const { ctx, W, H, cx, cy } = this;
-    ctx.clearRect(0, 0, W, H);
+    const {ctx, W, H} = this;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle = '#111'; ctx.fillRect(0,0,W,H);
 
-    // Road background
-    ctx.fillStyle = '#111';
-    ctx.fillRect(0, 0, W, H);
+    // Roads
+    ctx.fillStyle = '#1e1e1e';
+    ctx.fillRect(NBX-1, 0, LANE*2+2, H);  // N-S road
+    ctx.fillRect(0, EBY-1, W, LANE*2+2);  // E-W road
 
-    // Road lanes
-    ctx.fillStyle = '#222';
-    ctx.fillRect(cx - 20, 0, 40, H);       // NS road
-    ctx.fillRect(0, cy - 20, W, 40);        // EW road
-
-    // Lane markings
-    ctx.setLineDash([8, 6]);
-    ctx.strokeStyle = '#444';
+    // Center dividing lines
+    ctx.save();
+    ctx.strokeStyle = '#ffdd0033';
     ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, cy-25); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx, cy+25); ctx.lineTo(cx, H); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cx-25, cy); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx+25, cy); ctx.lineTo(W, cy); ctx.stroke();
+    ctx.setLineDash([6,5]);
+    ctx.beginPath(); ctx.moveTo(CX,0); ctx.lineTo(CX,CY-STOP); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CX,CY+STOP); ctx.lineTo(CX,H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,CY); ctx.lineTo(CX-STOP,CY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CX+STOP,CY); ctx.lineTo(W,CY); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.restore();
 
     // Intersection box
-    ctx.fillStyle = '#1a1a1a';
-    ctx.fillRect(cx-20, cy-20, 40, 40);
+    ctx.fillStyle = '#181818';
+    ctx.fillRect(CX-STOP,CY-STOP,STOP*2,STOP*2);
 
-    // Traffic lights
-    this._drawLight(ctx, cx-10, cy-38, this.phase === 'NS_GREEN' ? 'green' : this.phase === 'NS_YELLOW' ? 'yellow' : 'red');
-    this._drawLight(ctx, cx+2,  cy+28, this.phase === 'NS_GREEN' ? 'green' : this.phase === 'NS_YELLOW' ? 'yellow' : 'red');
-    this._drawLight(ctx, cx-38, cy-10, this.phase === 'EW_GREEN' ? 'green' : this.phase === 'EW_YELLOW' ? 'yellow' : 'red');
-    this._drawLight(ctx, cx+28, cy+2,  this.phase === 'EW_GREEN' ? 'green' : this.phase === 'EW_YELLOW' ? 'yellow' : 'red');
+    // Stop lines
+    ctx.strokeStyle = '#ffffff44'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(NBX-1,CY-STOP); ctx.lineTo(SBX+1,CY-STOP); ctx.stroke(); // N stop
+    ctx.beginPath(); ctx.moveTo(NBX-1,CY+STOP); ctx.lineTo(SBX+1,CY+STOP); ctx.stroke(); // S stop
+    ctx.beginPath(); ctx.moveTo(CX-STOP,EBY-1); ctx.lineTo(CX-STOP,WBY+1); ctx.stroke(); // W stop
+    ctx.beginPath(); ctx.moveTo(CX+STOP,EBY-1); ctx.lineTo(CX+STOP,WBY+1); ctx.stroke(); // E stop
+
+    // Traffic lights (4 poles)
+    this._light(ctx, CX+1,  CY-STOP-10, 'NS');
+    this._light(ctx, CX-9,  CY+STOP+2,  'NS');
+    this._light(ctx, CX-STOP-10, CY-1,  'EW');
+    this._light(ctx, CX+STOP+2,  CY+1,  'EW');
+
+    // Phase timer bar
+    const frac = this.phaseTimer / this.PTIMES[this.phase];
+    const isG = this.phase.includes('GREEN');
+    const isY = this.phase.includes('YELLOW');
+    ctx.fillStyle = isG ? '#00ff44' : isY ? '#ffdd00' : '#ff3300';
+    ctx.fillRect(0,0,W*frac,3);
 
     // Cars
     for (const car of this.cars) {
-      if (car.exited) continue;
-      const isWaiting = car.state === 'waiting';
-      const color = isWaiting ? '#ff4400' : '#00ccff';
-      ctx.fillStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = isWaiting ? 6 : 4;
-      const angle = car.vx !== 0 ? (car.vx > 0 ? 0 : Math.PI) : (car.vy > 0 ? Math.PI*0.5 : -Math.PI*0.5);
-      ctx.save();
-      ctx.translate(car.x, car.y);
-      ctx.rotate(angle);
-      ctx.fillRect(-5, -3, 10, 6);
-      ctx.restore();
-      ctx.shadowBlur = 0;
+      const h = carHeading(car.path, car.pathIdx > 0 ? car.pathIdx-1 : 0);
+      const waiting = car.state === 'stopped';
+      const col = car.turn === 'right' ? '#ffaa00' : car.turn === 'left' ? '#00ff88' : '#00ccff';
+      const drawCol = waiting ? '#ff4400' : col;
+      drawCar(ctx, car.x, car.y, h, drawCol, waiting);
     }
-
-    // Phase timer bar
-    const phaseLen = this.PHASE_TIMES[this.phase];
-    const frac = this.phaseTimer / phaseLen;
-    const isGreen = this.phase.includes('GREEN');
-    ctx.fillStyle = isGreen ? '#00ff44' : (this.phase.includes('YELLOW') ? '#ffdd00' : '#ff3300');
-    ctx.fillRect(0, 0, W * frac, 3);
   }
 
-  _drawLight(ctx, x, y, state) {
-    const colors = { red: '#ff3300', yellow: '#ffcc00', green: '#00ff44' };
-    const col = colors[state];
+  _light(ctx, x, y, which) {
+    const g = which === 'NS' ? this.phase === 'NS_GREEN' : this.phase === 'EW_GREEN';
+    const ye = which === 'NS' ? this.phase === 'NS_YELLOW' : this.phase === 'EW_YELLOW';
+    const col = g ? '#00ff44' : ye ? '#ffdd00' : '#ff3300';
+    ctx.fillStyle = '#333';
+    ctx.fillRect(x, y, 8, 8);
     ctx.fillStyle = col;
-    ctx.shadowColor = col;
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.arc(x + 4, y + 4, 4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.shadowColor = col; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(x+4,y+4,3.5,0,Math.PI*2); ctx.fill();
     ctx.shadowBlur = 0;
   }
 }
 
-// ---- Roundabout Simulation ----
+// ── Roundabout Simulation ─────────────────────────────────
+// Left-hand traffic = clockwise rotation
+const R_INNER = 30, R_OUTER = 52, R_MID = 41;
+// Entry angles (position on ring): N=top, E=right, S=bottom, W=left
+const ENTRY_A = { N:-Math.PI/2, E:0, S:Math.PI/2, W:Math.PI };
+// Exit angles (straight-through = entry + π, clockwise)
+const EXIT_A  = {
+  N: Math.PI/2,      // exits south
+  E: Math.PI,        // exits west
+  S: -Math.PI/2,     // exits north (= 3π/2)
+  W: 0,              // exits east  (= 2π)
+};
+// Exit arm direction → which side to go
+const EXIT_ARM = { N:'S', E:'W', S:'N', W:'E' };
+
 class RoundaboutSim {
   constructor(canvas) {
     this.ctx = canvas.getContext('2d');
-    this.W = canvas.width;
-    this.H = canvas.height;
+    this.W = canvas.width; this.H = canvas.height;
     this.cars = [];
-    this.passed = 0;
-    this.queueLen = 0;
-    this.gridlocked = false;
-
-    this.cx = this.W / 2;
-    this.cy = this.H / 2 - 20;
-    this.rInner = 28;
-    this.rOuter = 48;
-
-    this.lastSpawn = { N:0, S:0, E:0, W:0 };
+    this.passed = 0; this.queueLen = 0; this.gridlocked = false;
+    this.lastSpawn = {N:0,S:0,E:0,W:0};
     this.spawnRate = SPAWN_RATES[0];
-    this._idCounter = 0;
+    this._id = 0;
+  }
+
+  // Entry point on ring outer edge
+  _entryPt(dir) {
+    const a = ENTRY_A[dir];
+    return [CX + Math.cos(a)*R_OUTER, CY + Math.sin(a)*R_OUTER];
+  }
+
+  // Exit point on ring outer edge (where car leaves ring)
+  _exitPt(dir) {
+    const a = EXIT_A[dir];
+    return [CX + Math.cos(a)*R_OUTER, CY + Math.sin(a)*R_OUTER];
+  }
+
+  // Final destination (off canvas) after exiting ring
+  _exitDest(dir) {
+    const arm = EXIT_ARM[dir];
+    const dests = {
+      N: [NBX, -M],
+      S: [SBX, RH+M],
+      E: [RW+M, EBY],   // wrong - car exiting east should be on right side
+      W: [-M, WBY],
+    };
+    // Correct exit lanes: exiting car leaves on the correct lane for that arm
+    const corrected = {
+      N: [NBX, -M],      // exiting north = going north = NB lane
+      S: [SBX, RH+M],    // exiting south = going south = SB lane
+      E: [RW+M, EBY],    // exiting east = going east = EB lane
+      W: [-M, WBY],      // exiting west = going west = WB lane
+    };
+    return corrected[arm];
   }
 
   spawnCar(dir, now) {
     if (now - this.lastSpawn[dir] < this.spawnRate) return;
     this.lastSpawn[dir] = now;
-    const car = this._makeCar(dir);
-    this.cars.push(car);
-  }
-
-  _makeCar(dir) {
-    const { cx, cy, rOuter } = this;
-    // Entry positions from each direction
-    const entries = {
-      N: { x: cx,    y: cy + rOuter + 40 },
-      S: { x: cx,    y: cy - rOuter - 40 },
-      E: { x: cx - rOuter - 40, y: cy },
-      W: { x: cx + rOuter + 40, y: cy },
-    };
-    // Target angle on roundabout (entry merges at bottom/top/left/right)
-    const entryAngles = { N: Math.PI*0.5, S: -Math.PI*0.5, E: Math.PI, W: 0 };
-    // Exit angle (90° clockwise from entry for straight-through)
-    const exitAngles  = { N: 0, S: Math.PI, E: Math.PI*0.5, W: -Math.PI*0.5 };
-
-    const e = entries[dir];
-    return {
-      id: this._idCounter++,
-      dir,
-      x: e.x, y: e.y,
-      state: 'approaching',  // approaching | merging | circling | exiting
-      angle: entryAngles[dir],
-      exitAngle: exitAngles[dir],
-      circleProgress: 0,
-      speed: 0.018,
+    const rpath = RPATHS[dir];
+    this.cars.push({
+      id: this._id++, dir,
+      x: rpath[0][0], y: rpath[0][1],
+      state: 'approaching',
+      approachPath: rpath,
+      approachIdx: 0,
+      angle: ENTRY_A[dir],   // position angle on ring (updated when circling)
+      circled: 0,
+      exitAngle: EXIT_A[dir],
+      exitPt: this._exitPt(dir),
+      exitDest: this._exitDest(dir),
       exited: false,
-      waited: 0,
-    };
+    });
   }
 
-  _entryPoint(dir) {
-    const { cx, cy, rOuter } = this;
-    const r = rOuter + 4;
-    const eps = { N:{x:cx,y:cy+r}, S:{x:cx,y:cy-r}, E:{x:cx-r,y:cy}, W:{x:cx+r,y:cy} };
-    return eps[dir];
+  _circlingCount() {
+    return this.cars.filter(c => c.state === 'circling').length;
   }
 
-  update(dt, now) {
-    const toRemove = [];
-    let waitingCount = 0;
+  update(dt) {
+    const done = [];
+    const SPEED = 0.014; // rad/ms equivalent in our dt scale
 
     for (const car of this.cars) {
-      if (car.exited) { toRemove.push(car); continue; }
+      if (car.exited) { done.push(car); continue; }
 
       if (car.state === 'approaching') {
-        const ep = this._entryPoint(car.dir);
-        const dx = ep.x - car.x, dy = ep.y - car.y;
-        const dist = Math.sqrt(dx*dx + dy*dy);
+        // Follow approach path to entry point
+        const tgt = car.approachPath[car.approachIdx];
+        const dx = tgt[0]-car.x, dy = tgt[1]-car.y;
+        const dist = Math.sqrt(dx*dx+dy*dy);
+
         if (dist < 3) {
-          // Check if roundabout is clear enough to enter
-          const circling = this.cars.filter(c => c.state === 'circling').length;
-          if (circling < 5) {
-            car.state = 'circling';
-            car.x = ep.x; car.y = ep.y;
+          if (car.approachIdx < car.approachPath.length - 1) {
+            car.approachIdx++;
           } else {
-            // Wait
-            waitingCount++;
-            car.waited += dt;
+            // At entry point — try to enter ring
+            if (this._circlingCount() < 5) {
+              car.state = 'circling';
+              car.angle = ENTRY_A[car.dir];
+              car.circled = 0;
+              // Snap to ring mid
+              car.x = CX + Math.cos(car.angle)*R_MID;
+              car.y = CY + Math.sin(car.angle)*R_MID;
+            }
+            // else wait (car stays at approach endpoint)
           }
         } else {
-          const spd = Math.min(1.5, dist) * 0.05 * dt;
-          car.x += (dx / dist) * spd;
-          car.y += (dy / dist) * spd;
-        }
-      } else if (car.state === 'circling') {
-        car.angle -= car.speed * dt;
-        const r = this.rOuter - 4;
-        car.x = this.cx + Math.cos(car.angle) * r;
-        car.y = this.cy + Math.sin(car.angle) * r;
-        car.circleProgress += car.speed * dt;
-
-        // Check if reached exit angle (after at least half turn)
-        if (car.circleProgress > Math.PI * 0.5) {
-          const da = Math.abs(this._angleDiff(car.angle, car.exitAngle));
-          if (da < 0.12) {
-            car.state = 'exiting';
+          // Check car ahead in same approach lane
+          const ahead = this._approachAhead(car);
+          if (!ahead) {
+            const spd = 1.2 * dt * 0.06;
+            car.x += (dx/dist) * Math.min(spd, dist);
+            car.y += (dy/dist) * Math.min(spd, dist);
           }
         }
-      } else if (car.state === 'exiting') {
-        // Move outward from center
-        const dx = car.x - this.cx, dy = car.y - this.cy;
-        const dist = Math.sqrt(dx*dx + dy*dy);
-        car.x += (dx / dist) * 1.5 * dt * 0.06;
-        car.y += (dy / dist) * 1.5 * dt * 0.06;
-        if (dist > this.rOuter + 60) {
+      }
+
+      else if (car.state === 'circling') {
+        // Clockwise: angle increases
+        const dA = SPEED * dt;
+        car.angle += dA;
+        car.circled += dA;
+        car.x = CX + Math.cos(car.angle)*R_MID;
+        car.y = CY + Math.sin(car.angle)*R_MID;
+
+        // Check if reached exit angle (after at least 0.8π traveled)
+        if (car.circled > Math.PI * 0.8) {
+          const normA = ((car.angle % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+          const normE = ((car.exitAngle % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+          const diff = Math.abs(normA - normE);
+          const diff2 = Math.abs(diff - Math.PI*2);
+          if (Math.min(diff, diff2) < 0.18) {
+            car.state = 'exiting';
+            // Start from exit point on outer ring
+            car.x = car.exitPt[0];
+            car.y = car.exitPt[1];
+          }
+        }
+      }
+
+      else if (car.state === 'exiting') {
+        // Move toward exit destination
+        const dx = car.exitDest[0]-car.x, dy = car.exitDest[1]-car.y;
+        const dist = Math.sqrt(dx*dx+dy*dy);
+        if (dist < 4) {
           car.exited = true;
           this.passed++;
+        } else {
+          const spd = 1.4 * dt * 0.06;
+          car.x += (dx/dist) * Math.min(spd, dist);
+          car.y += (dy/dist) * Math.min(spd, dist);
         }
       }
     }
 
-    // Stack approaching cars
-    const byDir = { N:[], S:[], E:[], W:[] };
-    for (const c of this.cars) if (c.state === 'approaching') byDir[c.dir].push(c);
-    const offsets = { N: {dx:0,dy:1}, S: {dx:0,dy:-1}, E: {dx:-1,dy:0}, W: {dx:1,dy:0} };
-    for (const [dir, list] of Object.entries(byDir)) {
-      list.sort((a,b) => a.id - b.id);
-      list.forEach((c, i) => {
-        const ep = this._entryPoint(dir);
-        const off = offsets[dir];
-        const gap = 12;
-        c.x = ep.x + off.dx * (4 + i*gap);
-        c.y = ep.y + off.dy * (4 + i*gap);
-      });
-    }
-
-    for (const c of toRemove) this.cars.splice(this.cars.indexOf(c), 1);
-
-    // All approaching cars count as queue (waiting to enter)
+    for (const c of done) this.cars.splice(this.cars.indexOf(c),1);
     this.queueLen = this.cars.filter(c => c.state === 'approaching').length;
-    this.gridlocked = this.queueLen >= GRIDLOCK_THRESHOLD;
+    this.gridlocked = this.queueLen >= GRIDLOCK_Q;
   }
 
-  _angleDiff(a, b) {
-    let d = a - b;
-    while (d > Math.PI) d -= Math.PI*2;
-    while (d < -Math.PI) d += Math.PI*2;
-    return d;
+  _approachAhead(car) {
+    const MIN = 13;
+    for (const c of this.cars) {
+      if (c.id === car.id || c.dir !== car.dir || c.state !== 'approaching') continue;
+      const dx = c.x-car.x, dy = c.y-car.y;
+      const dist = Math.sqrt(dx*dx+dy*dy);
+      if (dist > MIN) continue;
+      const tgt = car.approachPath[car.approachIdx];
+      const tx = tgt[0]-car.x, ty = tgt[1]-car.y;
+      if (dx*tx + dy*ty > 0) return true;
+    }
+    return false;
   }
 
   draw() {
-    const { ctx, W, H, cx, cy, rInner, rOuter } = this;
-    ctx.clearRect(0, 0, W, H);
-
-    ctx.fillStyle = '#111';
-    ctx.fillRect(0, 0, W, H);
+    const {ctx, W, H} = this;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle = '#111'; ctx.fillRect(0,0,W,H);
 
     // Approach roads
-    ctx.fillStyle = '#222';
-    ctx.fillRect(cx-16, cy+rOuter, 32, H);   // N approach
-    ctx.fillRect(cx-16, 0,        32, cy-rOuter); // S approach
-    ctx.fillRect(0, cy-16,        cx-rOuter, 32); // E approach
-    ctx.fillRect(cx+rOuter, cy-16, W,        32); // W approach
+    ctx.fillStyle = '#1e1e1e';
+    ctx.fillRect(NBX-1, 0, LANE*2+2, CY-R_OUTER);        // N
+    ctx.fillRect(NBX-1, CY+R_OUTER, LANE*2+2, H);          // S
+    ctx.fillRect(0, EBY-1, CX-R_OUTER, LANE*2+2);          // W
+    ctx.fillRect(CX+R_OUTER, EBY-1, W, LANE*2+2);          // E
 
-    // Roundabout road ring
+    // Center line (dashed) on approach roads
+    ctx.save();
+    ctx.strokeStyle = '#ffdd0030'; ctx.lineWidth = 1; ctx.setLineDash([5,5]);
+    ctx.beginPath(); ctx.moveTo(CX,0); ctx.lineTo(CX,CY-R_OUTER); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CX,CY+R_OUTER); ctx.lineTo(CX,H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0,CY); ctx.lineTo(CX-R_OUTER,CY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(CX+R_OUTER,CY); ctx.lineTo(W,CY); ctx.stroke();
+    ctx.setLineDash([]); ctx.restore();
+
+    // Ring road
     ctx.fillStyle = '#1e1e1e';
     ctx.beginPath();
-    ctx.arc(cx, cy, rOuter, 0, Math.PI*2);
+    ctx.arc(CX,CY,R_OUTER,0,Math.PI*2);
+    ctx.arc(CX,CY,R_INNER,0,Math.PI*2,true);
     ctx.fill();
 
-    // Island
+    // Center island
     ctx.fillStyle = '#0d1a0d';
-    ctx.beginPath();
-    ctx.arc(cx, cy, rInner, 0, Math.PI*2);
-    ctx.fill();
-    ctx.strokeStyle = '#00d4ff44';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(CX,CY,R_INNER,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#00d4ff22'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(CX,CY,R_INNER,0,Math.PI*2); ctx.stroke();
 
-    // Roundabout ring glow
-    ctx.strokeStyle = '#00d4ff';
-    ctx.lineWidth = 1.5;
-    ctx.shadowColor = '#00d4ff';
-    ctx.shadowBlur = 6;
-    ctx.beginPath();
-    ctx.arc(cx, cy, (rInner + rOuter) / 2, 0, Math.PI*2);
-    ctx.stroke();
+    // Ring centerline glow (clockwise indicator)
+    ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 1.5;
+    ctx.shadowColor = '#00d4ff'; ctx.shadowBlur = 5;
+    ctx.beginPath(); ctx.arc(CX,CY,R_MID,0,Math.PI*2); ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // Arrows on ring (4 directional)
-    ctx.fillStyle = '#00d4ff44';
-    ctx.font = '10px Arial';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const ar = (rInner + rOuter) / 2;
-    ctx.fillText('↺', cx + ar * Math.cos(Math.PI*0.25), cy + ar * Math.sin(Math.PI*0.25));
+    // Clockwise arrow
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.strokeStyle = '#00d4ff88'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, R_MID, -Math.PI*0.3, Math.PI*0.3);
+    ctx.stroke();
+    // arrowhead
+    const ax = R_MID * Math.cos(Math.PI*0.3);
+    const ay = R_MID * Math.sin(Math.PI*0.3);
+    ctx.fillStyle = '#00d4ff88';
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax-5, ay-3);
+    ctx.lineTo(ax+3, ay-5);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+
+    // Yield lines at ring entries
+    ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 1.5;
+    const yieldR = R_OUTER + 2;
+    for (const dir of ['N','E','S','W']) {
+      const a = ENTRY_A[dir];
+      const cos = Math.cos(a), sin = Math.sin(a);
+      const perp = [-sin, cos]; // perpendicular to radial
+      const mx = CX + cos*yieldR, my = CY + sin*yieldR;
+      ctx.beginPath();
+      ctx.moveTo(mx + perp[0]*LANE, my + perp[1]*LANE);
+      ctx.lineTo(mx - perp[0]*LANE, my - perp[1]*LANE);
+      ctx.stroke();
+    }
 
     // Cars
     for (const car of this.cars) {
       if (car.exited) continue;
-      let color;
-      if (car.state === 'approaching') color = '#ff6633';
-      else if (car.state === 'circling')  color = '#00d4ff';
-      else color = '#00ff88';
-      ctx.fillStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = car.state === 'circling' ? 6 : 4;
-      // heading: circling cars face tangent direction
-      let heading = 0;
-      if (car.state === 'circling') {
-        heading = car.angle - Math.PI * 0.5; // tangent to circle (CCW)
+      let heading = 0, col = '#aaa', waiting = false;
+      if (car.state === 'approaching') {
+        col = '#ff6633'; waiting = true;
+        const ap = car.approachPath;
+        heading = carHeading(ap, car.approachIdx > 0 ? car.approachIdx-1 : 0);
+      } else if (car.state === 'circling') {
+        col = '#00d4ff';
+        // Tangent to clockwise circle = angle + π/2
+        heading = car.angle + Math.PI/2;
       } else {
-        const dirs = { N: Math.PI*0.5, S: -Math.PI*0.5, E: Math.PI, W: 0 };
-        heading = dirs[car.dir] + Math.PI; // approaching = moving toward center
+        col = '#00ff88';
+        const dx = car.exitDest[0]-car.x, dy = car.exitDest[1]-car.y;
+        heading = Math.atan2(dy, dx);
       }
-      ctx.save();
-      ctx.translate(car.x, car.y);
-      ctx.rotate(heading);
-      ctx.fillRect(-5, -3, 10, 6);
-      ctx.restore();
-      ctx.shadowBlur = 0;
+      drawCar(ctx, car.x, car.y, heading, col, waiting);
     }
   }
 }
 
-// ======================================
-// MAIN CONTROLLER
-// ======================================
-
-const highlightEl  = document.getElementById('highlight');
-const mainEl       = document.getElementById('main');
-const trafficLabel = document.getElementById('traffic-level-label');
-const elapsedVal   = document.getElementById('elapsed-val');
-const carsVal      = document.getElementById('cars-val');
-const speedVal     = document.getElementById('speed-val');
-const signalQueueEl = document.getElementById('signal-queue-val');
-const signalPassEl  = document.getElementById('signal-pass-val');
-const roundQueueEl  = document.getElementById('round-queue-val');
-const roundPassEl   = document.getElementById('round-pass-val');
-const signalGridlock = document.getElementById('signal-gridlock');
-const roundGridlock  = document.getElementById('round-gridlock');
-const winnerBanner   = document.getElementById('winner-banner');
-const winnerName     = document.getElementById('winner-name');
-const winnerReason   = document.getElementById('winner-reason');
-
-const sigSim   = new SignalSim(document.getElementById('canvas-signal'));
-const roundSim = new RoundaboutSim(document.getElementById('canvas-round'));
-
-let simStartTime  = null;
-let lastFrameTime = null;
-let currentLevel  = 0;
-let levelStartTime = 0;
-let simEnded      = false;
-let totalCars     = 0;
-let simSpeed      = 1;
-const SPEEDS      = [1, 2, 4];
-let speedIdx      = 0;
-
+// ── Main Controller ────────────────────────────────────────
+let simSpeed = 1, speedIdx = 0;
+const SPEEDS = [1,2,4];
 function cycleSpeed() {
-  speedIdx = (speedIdx + 1) % SPEEDS.length;
+  speedIdx = (speedIdx+1) % SPEEDS.length;
   simSpeed = SPEEDS[speedIdx];
-  speedVal.textContent = simSpeed + 'x';
+  document.getElementById('xv').textContent = simSpeed + 'x';
 }
 
-const DIRS = ['N', 'S', 'E', 'W'];
+const sigSim   = new SignalSim(document.getElementById('cs'));
+const rndSim   = new RoundaboutSim(document.getElementById('cr'));
+const DIRS     = ['N','S','E','W'];
+let simStart   = null, lastFrame = null, simTime = 0;
+let curLevel   = 0, ended = false;
 
 function showWinner(loser) {
-  simEnded = true;
+  ended = true;
+  const wn = document.getElementById('wn');
+  const wr = document.getElementById('wr');
   if (loser === 'signal') {
-    winnerName.textContent = '🚦 信号機';
-    winnerName.className   = 'signal';
-    winnerReason.textContent = '交通量増加で待機行列が限界に。\nラウンドアバウトは渋滞しにくい！';
+    wn.textContent = '🚦 信号機'; wn.className = 'sig';
+    wr.textContent = '赤信号の待機行列が臨界点を突破！\nラウンドアバウトは流れを止めない。';
   } else {
-    winnerName.textContent = '🔄 ラウンドアバウト';
-    winnerName.className   = 'roundabout';
-    winnerReason.textContent = '高密度では合流待ちが連鎖し\nリング全体がデッドロック！';
+    wn.textContent = '🔄 ラウンドアバウト'; wn.className = 'rnd';
+    wr.textContent = '高密度でリングへの合流待ちが連鎖。\nデッドロック発生！';
   }
-  winnerBanner.classList.add('active');
+  document.getElementById('winner').classList.add('on');
 }
 
-function gameLoop(timestamp) {
-  if (!simStartTime) {
-    simStartTime   = timestamp;
-    levelStartTime = timestamp;
-    lastFrameTime  = timestamp;
-  }
-  const rawDt    = timestamp - lastFrameTime;
-  lastFrameTime  = timestamp;
-  const dt       = rawDt * simSpeed;
-  const elapsed  = (timestamp - simStartTime) * simSpeed;
+function loop(ts) {
+  if (!simStart) { simStart = ts; lastFrame = ts; }
+  const rawDt = ts - lastFrame;
+  lastFrame = ts;
+  const dt = rawDt * simSpeed;
+  simTime += dt;
 
   // Level progression
-  if (!simEnded) {
-    const newLevel = Math.min(Math.floor(elapsed / LEVEL_DURATION), LEVEL_COUNT - 1);
-    if (newLevel !== currentLevel) {
-      currentLevel = newLevel;
-      const rate = SPAWN_RATES[currentLevel];
-      sigSim.spawnRate   = rate;
-      roundSim.spawnRate = rate;
-      trafficLabel.textContent = LEVEL_LABELS[currentLevel];
-    }
+  const newLv = Math.min(Math.floor(simTime / LEVEL_DUR), SPEEDS.length + 2);
+  if (newLv !== curLevel && newLv < SPAWN_RATES.length) {
+    curLevel = newLv;
+    sigSim.spawnRate = SPAWN_RATES[curLevel];
+    rndSim.spawnRate = SPAWN_RATES[curLevel];
+    document.getElementById('lvl').textContent = LEVEL_LABELS[curLevel];
   }
 
-  // Spawn cars from all 4 directions (use simulated time)
-  const simNow = simStartTime + elapsed;
-  for (const dir of DIRS) {
-    sigSim.spawnCar(dir, simNow);
-    roundSim.spawnCar(dir, simNow);
+  // Spawn
+  for (const d of DIRS) {
+    sigSim.spawnCar(d, simTime);
+    rndSim.spawnCar(d, simTime);
   }
 
-  // Update simulations
-  sigSim.update(dt, simNow);
-  roundSim.update(dt, simNow);
-
-  // Draw
+  sigSim.update(dt);
+  rndSim.update(dt);
   sigSim.draw();
-  roundSim.draw();
+  rndSim.draw();
 
-  // HUD update
-  const secs = Math.floor(elapsed / 1000);
-  elapsedVal.textContent = secs + 's';
-  totalCars = sigSim.passed + roundSim.passed;
-  carsVal.textContent = totalCars;
+  // HUD
+  document.getElementById('ev').textContent = Math.floor(simTime/1000) + 's';
+  document.getElementById('cv').textContent = sigSim.passed + rndSim.passed;
+  document.getElementById('sq').textContent = sigSim.queueLen;
+  document.getElementById('sp').textContent = sigSim.passed;
+  document.getElementById('rq').textContent = rndSim.queueLen;
+  document.getElementById('rp').textContent = rndSim.passed;
+  document.getElementById('sg').classList.toggle('on', sigSim.gridlocked);
+  document.getElementById('rg').classList.toggle('on', rndSim.gridlocked);
 
-  signalQueueEl.textContent = sigSim.queueLen;
-  signalPassEl.textContent  = sigSim.passed;
-  roundQueueEl.textContent  = roundSim.queueLen;
-  roundPassEl.textContent   = roundSim.passed;
-
-  // Gridlock check
-  if (sigSim.gridlocked)   signalGridlock.classList.add('active');
-  else                     signalGridlock.classList.remove('active');
-  if (roundSim.gridlocked) roundGridlock.classList.add('active');
-  else                     roundGridlock.classList.remove('active');
-
-  // Winner condition
-  if (!simEnded) {
-    if (sigSim.gridlocked && roundSim.gridlocked) {
-      showWinner(sigSim.queueLen >= roundSim.queueLen ? 'signal' : 'roundabout');
-    } else if (sigSim.gridlocked) {
-      showWinner('signal');
-    } else if (roundSim.gridlocked) {
-      showWinner('roundabout');
-    }
+  if (!ended) {
+    if (sigSim.gridlocked && !rndSim.gridlocked) showWinner('signal');
+    else if (rndSim.gridlocked && !sigSim.gridlocked) showWinner('roundabout');
+    else if (sigSim.gridlocked && rndSim.gridlocked)
+      showWinner(sigSim.queueLen >= rndSim.queueLen ? 'signal' : 'roundabout');
   }
 
-  requestAnimationFrame(gameLoop);
+  requestAnimationFrame(loop);
 }
 
-// Intro → simulation
+// Intro → sim
 setTimeout(() => {
-  highlightEl.style.transition = 'opacity 0.5s';
-  highlightEl.style.opacity = '0';
+  const hl = document.getElementById('highlight');
+  hl.style.transition = 'opacity .5s';
+  hl.style.opacity = '0';
   setTimeout(() => {
-    highlightEl.style.display = 'none';
-    mainEl.classList.add('visible');
-    requestAnimationFrame(gameLoop);
+    hl.style.display = 'none';
+    document.getElementById('main').classList.add('visible');
+    requestAnimationFrame(loop);
   }, 500);
-}, INTRO_DURATION);
+}, INTRO_MS);
 </script>
 </body>
 </html>
