@@ -226,8 +226,6 @@ class SignalSim {
     this.phase = 'NS_GREEN';
     this.phaseTimer = 0;
     this.PTIMES = {NS_GREEN:4500, NS_YELLOW:800, EW_GREEN:4500, EW_YELLOW:800};
-    this.lastSpawn = {N:0,S:0,E:0,W:0};
-    this.spawnRate = SPAWN_RATES[0];
     this._id = 0;
   }
 
@@ -237,10 +235,7 @@ class SignalSim {
            (p === 'EW' && this.phase === 'EW_GREEN');
   }
 
-  spawnCar(dir, now) {
-    if (now - this.lastSpawn[dir] < this.spawnRate) return;
-    this.lastSpawn[dir] = now;
-    const turn = randTurn();
+  addCar(dir, turn) {
     const path = PATHS[dir][turn];
     this.cars.push({
       id: this._id++, dir, turn,
@@ -412,17 +407,21 @@ class SignalSim {
 // ── Roundabout Simulation ─────────────────────────────────
 // Left-hand traffic = clockwise rotation
 const R_INNER = 30, R_OUTER = 52, R_MID = 41;
-// Entry angles (position on ring): N=top, E=right, S=bottom, W=left
+// Entry angles on ring: N=top(-π/2), E=right(0), S=bottom(π/2), W=left(π)
 const ENTRY_A = { N:-Math.PI/2, E:0, S:Math.PI/2, W:Math.PI };
-// Exit angles (straight-through = entry + π, clockwise)
-const EXIT_A  = {
-  N: Math.PI/2,      // exits south
-  E: Math.PI,        // exits west
-  S: -Math.PI/2,     // exits north (= 3π/2)
-  W: 0,              // exits east  (= 2π)
+// Arc to travel for each turn type (clockwise)
+const TURN_ARC = { left: Math.PI/2, straight: Math.PI, right: Math.PI*3/2 };
+// (entry arm, turn) → exit arm
+const EXIT_ARM_TBL = {
+  N:{ left:'E', straight:'S', right:'W' },
+  E:{ left:'S', straight:'W', right:'N' },
+  S:{ left:'W', straight:'N', right:'E' },
+  W:{ left:'N', straight:'E', right:'S' },
 };
-// Exit arm direction → which side to go
-const EXIT_ARM = { N:'S', E:'W', S:'N', W:'E' };
+// Exit destination by arm (which lane to use when leaving)
+const EXIT_DESTS = {
+  N:[NBX,-M], S:[SBX,RH+M], E:[RW+M,EBY], W:[-M,WBY],
+};
 
 class RoundaboutSim {
   constructor(canvas) {
@@ -430,57 +429,25 @@ class RoundaboutSim {
     this.W = canvas.width; this.H = canvas.height;
     this.cars = [];
     this.passed = 0; this.queueLen = 0; this.gridlocked = false;
-    this.lastSpawn = {N:0,S:0,E:0,W:0};
-    this.spawnRate = SPAWN_RATES[0];
     this._id = 0;
   }
 
-  // Entry point on ring outer edge
-  _entryPt(dir) {
-    const a = ENTRY_A[dir];
-    return [CX + Math.cos(a)*R_OUTER, CY + Math.sin(a)*R_OUTER];
-  }
-
-  // Exit point on ring outer edge (where car leaves ring)
-  _exitPt(dir) {
-    const a = EXIT_A[dir];
-    return [CX + Math.cos(a)*R_OUTER, CY + Math.sin(a)*R_OUTER];
-  }
-
-  // Final destination (off canvas) after exiting ring
-  _exitDest(dir) {
-    const arm = EXIT_ARM[dir];
-    const dests = {
-      N: [NBX, -M],
-      S: [SBX, RH+M],
-      E: [RW+M, EBY],   // wrong - car exiting east should be on right side
-      W: [-M, WBY],
-    };
-    // Correct exit lanes: exiting car leaves on the correct lane for that arm
-    const corrected = {
-      N: [NBX, -M],      // exiting north = going north = NB lane
-      S: [SBX, RH+M],    // exiting south = going south = SB lane
-      E: [RW+M, EBY],    // exiting east = going east = EB lane
-      W: [-M, WBY],      // exiting west = going west = WB lane
-    };
-    return corrected[arm];
-  }
-
-  spawnCar(dir, now) {
-    if (now - this.lastSpawn[dir] < this.spawnRate) return;
-    this.lastSpawn[dir] = now;
+  addCar(dir, turn) {
+    const arc = TURN_ARC[turn];
+    const exitAngle = ENTRY_A[dir] + arc;
+    const exitArm   = EXIT_ARM_TBL[dir][turn];
+    const exitDest  = EXIT_DESTS[exitArm];
+    const exitPt    = [CX + Math.cos(exitAngle)*R_OUTER, CY + Math.sin(exitAngle)*R_OUTER];
     const rpath = RPATHS[dir];
     this.cars.push({
-      id: this._id++, dir,
+      id: this._id++, dir, turn,
       x: rpath[0][0], y: rpath[0][1],
       state: 'approaching',
-      approachPath: rpath,
-      approachIdx: 0,
-      angle: ENTRY_A[dir],   // position angle on ring (updated when circling)
+      approachPath: rpath, approachIdx: 0,
+      angle: ENTRY_A[dir],
       circled: 0,
-      exitAngle: EXIT_A[dir],
-      exitPt: this._exitPt(dir),
-      exitDest: this._exitDest(dir),
+      exitAngle, minArc: arc * 0.75,
+      exitPt, exitDest,
       exited: false,
     });
   }
@@ -490,38 +457,32 @@ class RoundaboutSim {
   }
 
   update(dt) {
+    const SPEED = 0.002; // rad/ms — ~1.6s for straight-through
     const done = [];
-    const SPEED = 0.014; // rad/ms equivalent in our dt scale
 
     for (const car of this.cars) {
       if (car.exited) { done.push(car); continue; }
 
       if (car.state === 'approaching') {
-        // Follow approach path to entry point
         const tgt = car.approachPath[car.approachIdx];
         const dx = tgt[0]-car.x, dy = tgt[1]-car.y;
         const dist = Math.sqrt(dx*dx+dy*dy);
-
         if (dist < 3) {
           if (car.approachIdx < car.approachPath.length - 1) {
             car.approachIdx++;
           } else {
-            // At entry point — try to enter ring
+            // Yield: enter only when ring has room
             if (this._circlingCount() < 5) {
               car.state = 'circling';
               car.angle = ENTRY_A[car.dir];
               car.circled = 0;
-              // Snap to ring mid
               car.x = CX + Math.cos(car.angle)*R_MID;
               car.y = CY + Math.sin(car.angle)*R_MID;
             }
-            // else wait (car stays at approach endpoint)
           }
         } else {
-          // Check car ahead in same approach lane
-          const ahead = this._approachAhead(car);
-          if (!ahead) {
-            const spd = 1.2 * dt * 0.06;
+          if (!this._approachAhead(car)) {
+            const spd = 1.3 * dt * 0.06;
             car.x += (dx/dist) * Math.min(spd, dist);
             car.y += (dy/dist) * Math.min(spd, dist);
           }
@@ -529,22 +490,17 @@ class RoundaboutSim {
       }
 
       else if (car.state === 'circling') {
-        // Clockwise: angle increases
         const dA = SPEED * dt;
         car.angle += dA;
         car.circled += dA;
         car.x = CX + Math.cos(car.angle)*R_MID;
         car.y = CY + Math.sin(car.angle)*R_MID;
 
-        // Check if reached exit angle (after at least 0.8π traveled)
-        if (car.circled > Math.PI * 0.8) {
-          const normA = ((car.angle % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
-          const normE = ((car.exitAngle % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
-          const diff = Math.abs(normA - normE);
-          const diff2 = Math.abs(diff - Math.PI*2);
-          if (Math.min(diff, diff2) < 0.18) {
+        if (car.circled > car.minArc) {
+          const n  = (a) => ((a % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+          const diff = Math.abs(n(car.angle) - n(car.exitAngle));
+          if (Math.min(diff, Math.abs(diff - Math.PI*2)) < 0.18) {
             car.state = 'exiting';
-            // Start from exit point on outer ring
             car.x = car.exitPt[0];
             car.y = car.exitPt[1];
           }
@@ -552,14 +508,12 @@ class RoundaboutSim {
       }
 
       else if (car.state === 'exiting') {
-        // Move toward exit destination
         const dx = car.exitDest[0]-car.x, dy = car.exitDest[1]-car.y;
         const dist = Math.sqrt(dx*dx+dy*dy);
         if (dist < 4) {
-          car.exited = true;
-          this.passed++;
+          car.exited = true; this.passed++;
         } else {
-          const spd = 1.4 * dt * 0.06;
+          const spd = 1.3 * dt * 0.06;
           car.x += (dx/dist) * Math.min(spd, dist);
           car.y += (dy/dist) * Math.min(spd, dist);
         }
@@ -579,8 +533,7 @@ class RoundaboutSim {
       const dist = Math.sqrt(dx*dx+dy*dy);
       if (dist > MIN) continue;
       const tgt = car.approachPath[car.approachIdx];
-      const tx = tgt[0]-car.x, ty = tgt[1]-car.y;
-      if (dx*tx + dy*ty > 0) return true;
+      if (dx*(tgt[0]-car.x) + dy*(tgt[1]-car.y) > 0) return true;
     }
     return false;
   }
@@ -592,12 +545,12 @@ class RoundaboutSim {
 
     // Approach roads
     ctx.fillStyle = '#1e1e1e';
-    ctx.fillRect(NBX-1, 0, LANE*2+2, CY-R_OUTER);        // N
-    ctx.fillRect(NBX-1, CY+R_OUTER, LANE*2+2, H);          // S
-    ctx.fillRect(0, EBY-1, CX-R_OUTER, LANE*2+2);          // W
-    ctx.fillRect(CX+R_OUTER, EBY-1, W, LANE*2+2);          // E
+    ctx.fillRect(NBX-1, 0, LANE*2+2, CY-R_OUTER);
+    ctx.fillRect(NBX-1, CY+R_OUTER, LANE*2+2, H);
+    ctx.fillRect(0, EBY-1, CX-R_OUTER, LANE*2+2);
+    ctx.fillRect(CX+R_OUTER, EBY-1, W, LANE*2+2);
 
-    // Center line (dashed) on approach roads
+    // Center dividing lines on approach roads
     ctx.save();
     ctx.strokeStyle = '#ffdd0030'; ctx.lineWidth = 1; ctx.setLineDash([5,5]);
     ctx.beginPath(); ctx.moveTo(CX,0); ctx.lineTo(CX,CY-R_OUTER); ctx.stroke();
@@ -606,7 +559,7 @@ class RoundaboutSim {
     ctx.beginPath(); ctx.moveTo(CX+R_OUTER,CY); ctx.lineTo(W,CY); ctx.stroke();
     ctx.setLineDash([]); ctx.restore();
 
-    // Ring road
+    // Ring road fill
     ctx.fillStyle = '#1e1e1e';
     ctx.beginPath();
     ctx.arc(CX,CY,R_OUTER,0,Math.PI*2);
@@ -619,7 +572,7 @@ class RoundaboutSim {
     ctx.strokeStyle = '#00d4ff22'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(CX,CY,R_INNER,0,Math.PI*2); ctx.stroke();
 
-    // Ring centerline glow (clockwise indicator)
+    // Ring center lane glow
     ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 1.5;
     ctx.shadowColor = '#00d4ff'; ctx.shadowBlur = 5;
     ctx.beginPath(); ctx.arc(CX,CY,R_MID,0,Math.PI*2); ctx.stroke();
@@ -627,52 +580,42 @@ class RoundaboutSim {
 
     // Clockwise arrow
     ctx.save();
-    ctx.translate(CX, CY);
+    ctx.translate(CX,CY);
     ctx.strokeStyle = '#00d4ff88'; ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, R_MID, -Math.PI*0.3, Math.PI*0.3);
-    ctx.stroke();
-    // arrowhead
-    const ax = R_MID * Math.cos(Math.PI*0.3);
-    const ay = R_MID * Math.sin(Math.PI*0.3);
+    ctx.beginPath(); ctx.arc(0,0,R_MID,-Math.PI*0.3,Math.PI*0.3); ctx.stroke();
+    const ax = R_MID*Math.cos(Math.PI*0.3), ay = R_MID*Math.sin(Math.PI*0.3);
     ctx.fillStyle = '#00d4ff88';
-    ctx.beginPath();
-    ctx.moveTo(ax, ay);
-    ctx.lineTo(ax-5, ay-3);
-    ctx.lineTo(ax+3, ay-5);
-    ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(ax-5,ay-3); ctx.lineTo(ax+3,ay-5); ctx.closePath(); ctx.fill();
     ctx.restore();
 
-    // Yield lines at ring entries
+    // Yield lines at entries
     ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 1.5;
-    const yieldR = R_OUTER + 2;
     for (const dir of ['N','E','S','W']) {
       const a = ENTRY_A[dir];
-      const cos = Math.cos(a), sin = Math.sin(a);
-      const perp = [-sin, cos]; // perpendicular to radial
-      const mx = CX + cos*yieldR, my = CY + sin*yieldR;
+      const co = Math.cos(a), si = Math.sin(a);
+      const perp = [-si, co];
+      const mx = CX+co*(R_OUTER+2), my = CY+si*(R_OUTER+2);
       ctx.beginPath();
-      ctx.moveTo(mx + perp[0]*LANE, my + perp[1]*LANE);
-      ctx.lineTo(mx - perp[0]*LANE, my - perp[1]*LANE);
+      ctx.moveTo(mx+perp[0]*LANE, my+perp[1]*LANE);
+      ctx.lineTo(mx-perp[0]*LANE, my-perp[1]*LANE);
       ctx.stroke();
     }
 
-    // Cars
+    // Cars — color by turn type
     for (const car of this.cars) {
       if (car.exited) continue;
-      let heading = 0, col = '#aaa', waiting = false;
+      let heading = 0, col, waiting = false;
+      const turnCol = car.turn === 'right' ? '#ffaa00' : car.turn === 'left' ? '#00ff88' : '#00d4ff';
       if (car.state === 'approaching') {
-        col = '#ff6633'; waiting = true;
-        const ap = car.approachPath;
-        heading = carHeading(ap, car.approachIdx > 0 ? car.approachIdx-1 : 0);
+        col = '#ff4400'; waiting = true;
+        heading = carHeading(car.approachPath, car.approachIdx > 0 ? car.approachIdx-1 : 0);
       } else if (car.state === 'circling') {
-        col = '#00d4ff';
-        // Tangent to clockwise circle = angle + π/2
-        heading = car.angle + Math.PI/2;
+        col = turnCol;
+        heading = car.angle + Math.PI/2; // tangent clockwise
       } else {
-        col = '#00ff88';
+        col = turnCol;
         const dx = car.exitDest[0]-car.x, dy = car.exitDest[1]-car.y;
-        heading = Math.atan2(dy, dx);
+        heading = Math.atan2(dy,dx);
       }
       drawCar(ctx, car.x, car.y, heading, col, waiting);
     }
@@ -693,6 +636,9 @@ const rndSim   = new RoundaboutSim(document.getElementById('cr'));
 const DIRS     = ['N','S','E','W'];
 let simStart   = null, lastFrame = null, simTime = 0;
 let curLevel   = 0, ended = false;
+// Shared spawn state — both sims receive identical (dir, turn) pairs
+let spawnRate  = SPAWN_RATES[0];
+const lastSpawn = {N:0,S:0,E:0,W:0};
 
 function showWinner(loser) {
   ended = true;
@@ -716,18 +662,21 @@ function loop(ts) {
   simTime += dt;
 
   // Level progression
-  const newLv = Math.min(Math.floor(simTime / LEVEL_DUR), SPEEDS.length + 2);
-  if (newLv !== curLevel && newLv < SPAWN_RATES.length) {
+  const newLv = Math.min(Math.floor(simTime / LEVEL_DUR), SPAWN_RATES.length - 1);
+  if (newLv !== curLevel) {
     curLevel = newLv;
-    sigSim.spawnRate = SPAWN_RATES[curLevel];
-    rndSim.spawnRate = SPAWN_RATES[curLevel];
+    spawnRate = SPAWN_RATES[curLevel];
     document.getElementById('lvl').textContent = LEVEL_LABELS[curLevel];
   }
 
-  // Spawn
+  // Shared spawn: same dir+turn goes to both sims simultaneously
   for (const d of DIRS) {
-    sigSim.spawnCar(d, simTime);
-    rndSim.spawnCar(d, simTime);
+    if (simTime - lastSpawn[d] >= spawnRate) {
+      lastSpawn[d] = simTime;
+      const turn = randTurn();
+      sigSim.addCar(d, turn);
+      rndSim.addCar(d, turn);
+    }
   }
 
   sigSim.update(dt);
