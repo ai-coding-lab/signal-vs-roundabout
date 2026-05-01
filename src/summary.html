@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summary - signal-vs-roundabout</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: #000;
+    width: 390px;
+    height: 844px;
+    font-family: 'Arial Black', sans-serif;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    padding: 32px 24px;
+    overflow: hidden;
+  }
+  .title {
+    font-size: 28px;
+    font-weight: 900;
+    text-align: center;
+    color: #00d4ff;
+    filter: drop-shadow(0 0 8px #00d4ff);
+    opacity: 0;
+    animation: fadein 0.6s 0s forwards;
+  }
+  .desc {
+    font-size: 15px;
+    color: #ccc;
+    text-align: center;
+    line-height: 1.6;
+    opacity: 0;
+    animation: fadein 0.6s 1s forwards;
+  }
+  .prompt-box {
+    width: 100%;
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 16px;
+    opacity: 0;
+    animation: fadein 0.6s 2s forwards;
+  }
+  .prompt-label {
+    font-size: 11px;
+    color: #666;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+  }
+  .prompt-item {
+    font-size: 14px;
+    color: #aaa;
+    padding: 6px 0;
+    border-bottom: 1px solid #1a1a1a;
+    overflow: hidden;
+    white-space: nowrap;
+    width: 0;
+  }
+  .prompt-item:nth-child(2) { animation: typing 0.8s steps(40,end) 3s forwards; }
+  .prompt-item:nth-child(3) { animation: typing 0.8s steps(40,end) 4s forwards; }
+  .prompt-item:nth-child(4) { animation: typing 0.8s steps(40,end) 5s forwards; border-bottom: none; }
+  @keyframes fadein { to { opacity:1; } }
+  @keyframes typing { to { width: 100%; } }
+</style>
+</head>
+<body>
+  <div class="title">🚦 信号機 vs<br>ラウンドアバウト 🔄</div>
+  <div class="desc">信号機と環状交差点を左右比較。<br>交通量を段階的に増やし、<br>どちらが先に渋滞パンクするか実験。</div>
+  <div class="prompt-box">
+    <div class="prompt-label">プロンプト要約</div>
+    <div class="prompt-item">① 信号機・ラウンドアバウトを左右分割でシミュレーション</div>
+    <div class="prompt-item">② 交通量をLv1〜6まで段階的に増加</div>
+    <div class="prompt-item">③ 先に渋滞閾値を超えた側にGRIDLOCK演出</div>
+  </div>
+</body>
+</html>
