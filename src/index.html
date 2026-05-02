@@ -452,8 +452,20 @@ class RoundaboutSim {
     });
   }
 
-  _circlingCount() {
-    return this.cars.filter(c => c.state === 'circling').length;
+  // Yield rule: entering car must wait if a circling car is within CLEAR_ARC
+  // of reaching this entry point (clockwise direction).
+  _canEnter(dir) {
+    const entA = ENTRY_A[dir];
+    const CLEAR = Math.PI * 0.55; // ~100° clearance required before entry
+    const norm = (a) => ((a % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+    const eA = norm(entA);
+    for (const c of this.cars) {
+      if (c.state !== 'circling') continue;
+      // Clockwise distance from circling car to this entry point
+      const distToEntry = (eA - norm(c.angle) + Math.PI*2) % (Math.PI*2);
+      if (distToEntry < CLEAR) return false;
+    }
+    return true;
   }
 
   update(dt) {
@@ -471,8 +483,8 @@ class RoundaboutSim {
           if (car.approachIdx < car.approachPath.length - 1) {
             car.approachIdx++;
           } else {
-            // Yield: enter only when ring has room
-            if (this._circlingCount() < 5) {
+            // Yield: enter only when entry angle is clear of approaching circling cars
+            if (this._canEnter(car.dir)) {
               car.state = 'circling';
               car.angle = ENTRY_A[car.dir];
               car.circled = 0;
@@ -601,22 +613,21 @@ class RoundaboutSim {
       ctx.stroke();
     }
 
-    // Cars — color by turn type
+    // Cars — same color scheme as signal: turn color normally, red when yielding
     for (const car of this.cars) {
       if (car.exited) continue;
-      let heading = 0, col, waiting = false;
-      const turnCol = car.turn === 'right' ? '#ffaa00' : car.turn === 'left' ? '#00ff88' : '#00d4ff';
+      let heading = 0, waiting = false;
+      const turnCol = car.turn === 'right' ? '#ffaa00' : car.turn === 'left' ? '#00ff88' : '#00ccff';
       if (car.state === 'approaching') {
-        col = '#ff4400'; waiting = true;
+        waiting = true; // yield-waiting = red, same as signal stopped
         heading = carHeading(car.approachPath, car.approachIdx > 0 ? car.approachIdx-1 : 0);
       } else if (car.state === 'circling') {
-        col = turnCol;
-        heading = car.angle + Math.PI/2; // tangent clockwise
+        heading = car.angle + Math.PI/2;
       } else {
-        col = turnCol;
         const dx = car.exitDest[0]-car.x, dy = car.exitDest[1]-car.y;
         heading = Math.atan2(dy,dx);
       }
+      const col = waiting ? '#ff4400' : turnCol;
       drawCar(ctx, car.x, car.y, heading, col, waiting);
     }
   }
