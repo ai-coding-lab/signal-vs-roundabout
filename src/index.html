@@ -28,7 +28,9 @@ body {
   display:flex; align-items:center; justify-content:center; flex-direction:column; gap:3px;
 }
 #hud-top .t { font-size:12px; color:#555; letter-spacing:3px; text-transform:uppercase; }
-#lvl { font-size:18px; font-weight:900; color:#ffdd00; filter:drop-shadow(0 0 6px #ffdd00); letter-spacing:2px; }
+#lvl { font-size:18px; font-weight:900; color:#ffdd00; filter:drop-shadow(0 0 6px #ffdd00); letter-spacing:2px; transition:transform .15s; }
+#lvl.bump { animation:lvlbump .35s ease-out; }
+@keyframes lvlbump { 0%{transform:scale(1.4);color:#fff} 100%{transform:scale(1)} }
 #panels { display:flex; height:672px; }
 .panel { flex:1; position:relative; overflow:hidden; }
 #panel-sig { border-right:1px solid #333; }
@@ -80,7 +82,7 @@ canvas { position:absolute; top:40px; left:0; }
 #wn { font-size:38px; font-weight:900; text-align:center; line-height:1.1; }
 #wn.sig { color:#ff6633; filter:drop-shadow(0 0 12px #ff6633); }
 #wn.rnd { color:#00d4ff; filter:drop-shadow(0 0 12px #00d4ff); }
-#wr { font-size:15px; color:#ccc; text-align:center; line-height:1.5; }
+#wr { font-size:15px; color:#ccc; text-align:center; line-height:1.5; white-space:pre-line; }
 #wcta { margin-top:10px; font-size:17px; color:#ffdd00; filter:drop-shadow(0 0 8px #ffdd00); text-align:center; font-weight:900; animation:pulse .8s ease-in-out infinite alternate; }
 </style>
 </head>
@@ -247,22 +249,18 @@ class SignalSim {
     });
   }
 
-  // Returns distance to nearest car ahead (in travel direction), or null if none within range.
+  // Returns distance to nearest same-direction car ahead, or null if none within range.
   _gapToAhead(car, fromX, fromY) {
-    const LOOK = 18; // only consider cars within this many px
+    const LOOK = 18;
     let minGap = null;
-    // Direction of travel from current path segment
     const tgt = car.path[Math.min(car.pathIdx, car.path.length-1)];
     const tdx = tgt[0] - car.x, tdy = tgt[1] - car.y;
     const tlen = Math.sqrt(tdx*tdx + tdy*tdy) || 1;
     for (const c of this.cars) {
-      if (c.id === car.id) continue;
-      if (c.dir !== car.dir && c.state !== 'stopped') continue;
-      if (c.dir !== car.dir) continue; // only same-lane cars
+      if (c.id === car.id || c.dir !== car.dir) continue;
       const dx = c.x - fromX, dy = c.y - fromY;
       const dist = Math.sqrt(dx*dx + dy*dy);
       if (dist > LOOK) continue;
-      // Must be ahead (dot product with travel direction > 0)
       if ((dx * tdx + dy * tdy) / tlen > 0) {
         if (minGap === null || dist < minGap) minGap = dist;
       }
@@ -333,14 +331,6 @@ class SignalSim {
       }
     }
     for (const c of done) this.cars.splice(this.cars.indexOf(c),1);
-
-    // Release stopped cars when green comes on
-    for (const car of this.cars) {
-      if (car.state === 'stopped' && this.isGreen(car.dir)) {
-        car.state = 'rolling';
-      }
-    }
-
     this.queueLen = this.cars.filter(c => c.state === 'stopped').length;
     this.gridlocked = this.queueLen >= GRIDLOCK_Q;
   }
@@ -676,7 +666,11 @@ function loop(ts) {
   if (newLv !== curLevel) {
     curLevel = newLv;
     spawnRate = SPAWN_RATES[curLevel];
-    document.getElementById('lvl').textContent = LEVEL_LABELS[curLevel];
+    const lvlEl = document.getElementById('lvl');
+    lvlEl.textContent = LEVEL_LABELS[curLevel];
+    lvlEl.classList.remove('bump');
+    void lvlEl.offsetWidth; // reflow to restart animation
+    lvlEl.classList.add('bump');
   }
 
   // Shared spawn: same dir+turn goes to both sims simultaneously
